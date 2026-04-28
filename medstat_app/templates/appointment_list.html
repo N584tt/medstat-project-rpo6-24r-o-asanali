@@ -1,0 +1,262 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">
+    <i class="fa-solid fa-calendar-check me-2 text-primary"></i>Записи пациентов
+  </h4>
+  <a href="{% url 'medstat:appointment_create' %}" class="btn btn-primary btn-sm">
+    <i class="fa-solid fa-plus me-1"></i>Новая запись
+  </a>
+</div>
+
+<!-- ── Фильтры ────────────────────────────────────────────────────────────── -->
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <form method="get" id="filterForm" class="row g-2 align-items-end">
+
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1">Поиск по ИИН</label>
+        <input
+          type="text" id="iinSearchInput" name="iin"
+          class="form-control form-control-sm"
+          placeholder="Введите ИИН..."
+          value="{{ iin_filter }}" autocomplete="off"
+        >
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1">Статус</label>
+        <select name="status" class="form-select form-select-sm">
+          <option value="">Все статусы</option>
+          <option value="pending"   {% if status_filter == 'pending'   %}selected{% endif %}>Ожидает</option>
+          <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Завершён</option>
+          <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Отменён</option>
+        </select>
+      </div>
+
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1">Врач / специальность</label>
+        <select name="doctor_id" class="form-select form-select-sm">
+          <option value="">Все врачи</option>
+          {% for doc in doctors %}
+          <option value="{{ doc.id }}" {% if doctor_filter == doc.id|stringformat:"s" %}selected{% endif %}>
+            {{ doc.user.get_full_name }} — {{ doc.speciality }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Фильтр повторных приёмов -->
+      <div class="col-md-2 d-flex align-items-end">
+        <div class="form-check mb-1">
+          <input
+            class="form-check-input" type="checkbox"
+            name="followup" value="1" id="followupCheck"
+            {% if followup_only == '1' %}checked{% endif %}
+          >
+          <label class="form-check-label small fw-semibold" for="followupCheck">
+            Только повторные
+          </label>
+        </div>
+      </div>
+
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm flex-fill">
+          <i class="fa-solid fa-filter me-1"></i>Применить
+        </button>
+        <a href="{% url 'medstat:appointment_list' %}" class="btn btn-outline-secondary btn-sm">
+          <i class="fa-solid fa-rotate-left"></i>
+        </a>
+      </div>
+
+    </form>
+  </div>
+</div>
+
+<!-- ── Таблица ────────────────────────────────────────────────────────────── -->
+<div class="card shadow-sm">
+  <div class="card-body p-0">
+
+    <!-- AJAX-результаты живого поиска -->
+    <div id="ajaxResults" class="d-none">
+      <div class="px-3 py-2 bg-light border-bottom small text-muted">
+        <i class="fa-solid fa-bolt text-warning me-1"></i>
+        Результаты живого поиска — <span id="ajaxCount">0</span> записей
+        <button id="clearAjax" class="btn btn-sm btn-link p-0 ms-2">сбросить</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>ИИН</th><th>Пациент</th><th>Врач</th>
+              <th>Специальность</th><th>Дата и время</th><th>Статус</th><th>Тип</th>
+            </tr>
+          </thead>
+          <tbody id="ajaxTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Обычная таблица (пагинация) -->
+    <div id="regularTable">
+      <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>ИИН</th><th>Пациент</th><th>Врач</th>
+              <th>Специальность</th><th>Дата и время</th><th>Стоимость</th><th>Статус</th><th>Тип</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for appt in page_obj %}
+            <tr>
+              <td class="font-monospace">{{ appt.patient.iin }}</td>
+              <td>{{ appt.patient.full_name }}</td>
+              <td>{{ appt.doctor.user.get_full_name }}</td>
+              <td>{{ appt.doctor.speciality }}</td>
+              <td>{{ appt.appointment_date|date:"d.m.Y H:i" }}</td>
+              <td>{{ appt.cost }} ₸</td>
+              <td>
+                {% if appt.status == 'completed' %}
+                  <span class="badge bg-success">Завершён</span>
+                {% elif appt.status == 'pending' %}
+                  <span class="badge bg-warning text-dark">Ожидает</span>
+                {% else %}
+                  <span class="badge bg-danger">Отменён</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if appt.is_followup %}
+                  <span class="badge bg-info text-dark">Повторный</span>
+                {% else %}
+                  <span class="badge bg-light text-dark border">Первичный</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="8" class="text-center text-muted py-4">Нет записей</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ── Пагинация ─────────────────────────────────────────────────── -->
+      {% if page_obj.paginator.num_pages > 1 %}
+      <div class="d-flex justify-content-between align-items-center px-3 py-2 border-top">
+        <small class="text-muted">
+          Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}
+          &nbsp;·&nbsp; всего {{ page_obj.paginator.count }} записей
+        </small>
+        <nav>
+          <ul class="pagination pagination-sm mb-0">
+            {% if page_obj.has_previous %}
+            <li class="page-item">
+              <a class="page-link" href="?page=1&status={{ status_filter }}&doctor_id={{ doctor_filter }}&iin={{ iin_filter }}&followup={{ followup_only }}">«</a>
+            </li>
+            <li class="page-item">
+              <a class="page-link" href="?page={{ page_obj.previous_page_number }}&status={{ status_filter }}&doctor_id={{ doctor_filter }}&iin={{ iin_filter }}&followup={{ followup_only }}">‹</a>
+            </li>
+            {% endif %}
+
+            {% for num in page_obj.paginator.page_range %}
+              {% if page_obj.number == num %}
+                <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+              {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                <li class="page-item">
+                  <a class="page-link" href="?page={{ num }}&status={{ status_filter }}&doctor_id={{ doctor_filter }}&iin={{ iin_filter }}&followup={{ followup_only }}">{{ num }}</a>
+                </li>
+              {% endif %}
+            {% endfor %}
+
+            {% if page_obj.has_next %}
+            <li class="page-item">
+              <a class="page-link" href="?page={{ page_obj.next_page_number }}&status={{ status_filter }}&doctor_id={{ doctor_filter }}&iin={{ iin_filter }}&followup={{ followup_only }}">›</a>
+            </li>
+            <li class="page-item">
+              <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&status={{ status_filter }}&doctor_id={{ doctor_filter }}&iin={{ iin_filter }}&followup={{ followup_only }}">»</a>
+            </li>
+            {% endif %}
+          </ul>
+        </nav>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const input        = document.getElementById('iinSearchInput');
+  const ajaxBlock    = document.getElementById('ajaxResults');
+  const regularBlock = document.getElementById('regularTable');
+  const tbody        = document.getElementById('ajaxTableBody');
+  const countSpan    = document.getElementById('ajaxCount');
+  const clearBtn     = document.getElementById('clearAjax');
+
+  const STATUS_BADGE = {
+    completed: '<span class="badge bg-success">Завершён</span>',
+    pending:   '<span class="badge bg-warning text-dark">Ожидает</span>',
+    cancelled: '<span class="badge bg-danger">Отменён</span>',
+  };
+
+  let timer = null;
+
+  function showRegular() {
+    ajaxBlock.classList.add('d-none');
+    regularBlock.classList.remove('d-none');
+  }
+
+  function renderRows(appointments) {
+    if (!appointments.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Ничего не найдено</td></tr>';
+    } else {
+      tbody.innerHTML = appointments.map(a => `
+        <tr>
+          <td class="font-monospace">${a.patient_iin}</td>
+          <td>${a.patient_name}</td>
+          <td>${a.doctor_name}</td>
+          <td>${a.speciality}</td>
+          <td>${a.appointment_date}</td>
+          <td>${STATUS_BADGE[a.status_key] || a.status}</td>
+          <td>${a.is_followup
+            ? '<span class="badge bg-info text-dark">Повторный</span>'
+            : '<span class="badge bg-light text-dark border">Первичный</span>'
+          }</td>
+        </tr>
+      `).join('');
+    }
+    countSpan.textContent = appointments.length;
+    ajaxBlock.classList.remove('d-none');
+    regularBlock.classList.add('d-none');
+  }
+
+  async function doSearch(iin) {
+    if (!iin) { showRegular(); return; }
+    try {
+      const res  = await fetch(`?iin=${encodeURIComponent(iin)}`, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      });
+      const data = await res.json();
+      renderRows(data.appointments);
+    } catch (e) {
+      console.error('Ошибка поиска:', e);
+    }
+  }
+
+  input.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(() => doSearch(this.value.trim()), 300);
+  });
+
+  clearBtn.addEventListener('click', function () {
+    input.value = '';
+    showRegular();
+  });
+
+  if (input.value.trim()) doSearch(input.value.trim());
+})();
+</script>
+{% endblock %}

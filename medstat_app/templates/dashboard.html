@@ -1,0 +1,248 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<!-- Карточки-статистика -->
+<div class="row mb-4 g-3">
+    <div class="col-md-3">
+        <div class="card text-white bg-primary h-100 shadow-sm">
+            <div class="card-body d-flex align-items-center gap-3">
+                <i class="fa-solid fa-users fa-3x opacity-75"></i>
+                <div>
+                    <div class="text-uppercase small fw-semibold opacity-75">Всего пациентов</div>
+                    <div class="display-6 fw-bold">{{ total_patients }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-white bg-info h-100 shadow-sm">
+            <div class="card-body d-flex align-items-center gap-3">
+                <i class="fa-solid fa-user-doctor fa-3x opacity-75"></i>
+                <div>
+                    <div class="text-uppercase small fw-semibold opacity-75">Активных врачей</div>
+                    <div class="display-6 fw-bold">{{ total_doctors }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-white bg-warning h-100 shadow-sm">
+            <div class="card-body d-flex align-items-center gap-3">
+                <i class="fa-regular fa-clock fa-3x opacity-75"></i>
+                <div>
+                    <div class="text-uppercase small fw-semibold opacity-75">Ожидают приёма</div>
+                    <div class="display-6 fw-bold">{{ pending_appointments }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-white bg-success h-100 shadow-sm">
+            <div class="card-body d-flex align-items-center gap-3">
+                <i class="fa-solid fa-arrow-rotate-right fa-3x opacity-75"></i>
+                <div>
+                    <div class="text-uppercase small fw-semibold opacity-75">Повторные приёмы</div>
+                    <div class="display-6 fw-bold">{{ followup_percent }}%</div>
+                    <div class="small opacity-75">{{ followup_count }} из {{ total_appointments }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Строка 1: динамика + статусы -->
+<div class="row g-3 mb-3">
+    <div class="col-lg-8">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    <i class="fa-solid fa-chart-line me-2 text-primary"></i>Динамика записей (7 дней)
+                </h5>
+            </div>
+            <div class="card-body">
+                <canvas id="appointmentsChart" height="110"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    <i class="fa-solid fa-chart-pie me-2 text-success"></i>Статусы приёмов
+                </h5>
+            </div>
+            <div class="card-body d-flex flex-column align-items-center justify-content-center">
+                <canvas id="statusDoughnut" style="max-height:240px;"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Строка 2: нагрузка по специальностям + повторные приёмы -->
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    <i class="fa-solid fa-stethoscope me-2 text-danger"></i>Нагрузка по специальностям
+                    <small class="text-muted fw-normal fs-6">— количество приёмов</small>
+                </h5>
+            </div>
+            <div class="card-body">
+                <canvas id="specialityChart" height="130"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    <i class="fa-solid fa-arrow-rotate-right me-2 text-warning"></i>Повторные vs первичные
+                </h5>
+            </div>
+            <div class="card-body d-flex flex-column align-items-center justify-content-center gap-3">
+                <canvas id="followupDoughnut" style="max-height:200px;"></canvas>
+                <div class="text-center">
+                    <div class="fw-bold fs-4 text-success">{{ followup_percent }}%</div>
+                    <div class="text-muted small">пациентов возвращаются повторно</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    // ── 1. Линейный график — динамика записей ────────────────────────────
+    new Chart(document.getElementById('appointmentsChart').getContext('2d'), {
+        type: 'line',
+        data: {
+            labels: {{ dates_json|safe }},
+            datasets: [{
+                label: 'Количество записей',
+                data: {{ counts_json|safe }},
+                borderColor: '#0d6efd',
+                backgroundColor: 'rgba(13,110,253,0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4,
+                pointBackgroundColor: '#0d6efd',
+                pointRadius: 4,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { position: 'top' },
+                tooltip: { mode: 'index', intersect: false },
+            },
+            scales: {
+                y: { beginAtZero: true, ticks: { stepSize: 1 } }
+            }
+        }
+    });
+
+    // ── 2. Doughnut — статусы приёмов ────────────────────────────────────
+    new Chart(document.getElementById('statusDoughnut').getContext('2d'), {
+        type: 'doughnut',
+        data: {
+            labels: {{ doughnut_labels_json|safe }},
+            datasets: [{
+                data: {{ doughnut_counts_json|safe }},
+                backgroundColor: ['#ffc107', '#198754', '#dc3545'],
+                borderWidth: 2,
+                hoverOffset: 8,
+            }]
+        },
+        options: {
+            responsive: true,
+            cutout: '65%',
+            plugins: {
+                legend: { position: 'bottom' },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => {
+                            const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                            return ` ${ctx.label}: ${ctx.parsed} (${Math.round(ctx.parsed / total * 100)}%)`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    // ── 3. Горизонтальный бар — нагрузка по специальностям ───────────────
+    new Chart(document.getElementById('specialityChart').getContext('2d'), {
+        type: 'bar',
+        data: {
+            labels: {{ speciality_labels_json|safe }},
+            datasets: [{
+                label: 'Приёмов',
+                data: {{ speciality_counts_json|safe }},
+                backgroundColor: 'rgba(220,53,69,0.75)',
+                borderColor: '#dc3545',
+                borderWidth: 1,
+                borderRadius: 4,
+            }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => ` ${ctx.parsed.x} приёмов`
+                    }
+                }
+            },
+            scales: {
+                x: { beginAtZero: true, ticks: { stepSize: 1 } },
+                y: { ticks: { font: { size: 12 } } }
+            }
+        }
+    });
+
+    // ── 4. Doughnut — повторные vs первичные ─────────────────────────────
+    const followupCount = {{ followup_count }};
+    const totalCount    = {{ total_appointments }};
+    const primaryCount  = totalCount - followupCount;
+
+    new Chart(document.getElementById('followupDoughnut').getContext('2d'), {
+        type: 'doughnut',
+        data: {
+            labels: ['Первичные', 'Повторные'],
+            datasets: [{
+                data: [primaryCount, followupCount],
+                backgroundColor: ['#0d6efd', '#198754'],
+                borderWidth: 2,
+                hoverOffset: 8,
+            }]
+        },
+        options: {
+            responsive: true,
+            cutout: '65%',
+            plugins: {
+                legend: { position: 'bottom' },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => {
+                            const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                            return ` ${ctx.label}: ${ctx.parsed} (${Math.round(ctx.parsed / total * 100)}%)`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+});
+</script>
+{% endblock %}

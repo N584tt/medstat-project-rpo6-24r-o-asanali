@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4 class="mb-0">
+    <i class="fa-solid fa-calendar-plus me-2 text-primary"></i>Новая запись пациента
+  </h4>
+  <a href="{% url 'medstat:appointment_list' %}" class="btn btn-outline-secondary btn-sm">
+    <i class="fa-solid fa-arrow-left me-1"></i>Назад к списку
+  </a>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-lg-8 col-md-10">
+    <div class="card shadow-sm">
+
+      <div class="card-header bg-primary text-white">
+        <h6 class="mb-0"><i class="fa-solid fa-pen-to-square me-2"></i>Заполните данные приёма</h6>
+      </div>
+
+      <div class="card-body p-4">
+
+        {% if error %}
+        <div class="alert alert-danger d-flex align-items-center gap-2 py-2 px-3 mb-4" role="alert">
+          <i class="fa-solid fa-circle-exclamation flex-shrink-0"></i>
+          <div>{{ error }}</div>
+        </div>
+        {% endif %}
+
+        <form method="post" novalidate>
+          {% csrf_token %}
+
+          <!-- ── Данные пациента ─────────────────────────────────────── -->
+          <h6 class="text-muted text-uppercase fw-semibold mb-3" style="font-size:11px;letter-spacing:.08em;">
+            <i class="fa-solid fa-user me-1"></i>Данные пациента
+          </h6>
+
+          <div class="mb-3">
+            <label for="iin" class="form-label fw-semibold">ИИН <span class="text-danger">*</span></label>
+            <div class="input-group">
+              <span class="input-group-text bg-light"><i class="fa-solid fa-id-card text-muted"></i></span>
+              <input type="text" class="form-control" id="iin" name="iin"
+                placeholder="123456789012" maxlength="12" pattern="\d{12}" required>
+            </div>
+            <div class="form-text">12-значный индивидуальный идентификационный номер</div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-7">
+              <label for="full_name" class="form-label fw-semibold">ФИО</label>
+              <div class="input-group">
+                <span class="input-group-text bg-light"><i class="fa-solid fa-user-pen text-muted"></i></span>
+                <input type="text" class="form-control" id="full_name" name="full_name"
+                  placeholder="Иванов Иван Иванович">
+              </div>
+            </div>
+            <div class="col-md-5">
+              <label for="phone" class="form-label fw-semibold">Телефон</label>
+              <div class="input-group">
+                <span class="input-group-text bg-light"><i class="fa-solid fa-phone text-muted"></i></span>
+                <input type="tel" class="form-control" id="phone" name="phone"
+                  placeholder="+7 (700) 000-00-00">
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label for="date_of_birth" class="form-label fw-semibold">Дата рождения</label>
+              <div class="input-group">
+                <span class="input-group-text bg-light"><i class="fa-solid fa-cake-candles text-muted"></i></span>
+                <input type="date" class="form-control" id="date_of_birth" name="date_of_birth">
+              </div>
+            </div>
+            <div class="col-md-6">
+              <label for="gender" class="form-label fw-semibold">Пол</label>
+              <div class="input-group">
+                <span class="input-group-text bg-light"><i class="fa-solid fa-venus-mars text-muted"></i></span>
+                <select class="form-select" id="gender" name="gender">
+                  <option value="">Не указан</option>
+                  <option value="male">Мужской</option>
+                  <option value="female">Женский</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <hr class="my-4">
+
+          <!-- ── Данные приёма ───────────────────────────────────────── -->
+          <h6 class="text-muted text-uppercase fw-semibold mb-3" style="font-size:11px;letter-spacing:.08em;">
+            <i class="fa-solid fa-calendar-check me-1"></i>Данные приёма
+          </h6>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-7">
+              <label for="doctor_id" class="form-label fw-semibold">Врач <span class="text-danger">*</span></label>
+              <div class="input-group">
+                <span class="input-group-text bg-light"><i class="fa-solid fa-user-doctor text-muted"></i></span>
+                <select class="form-select" id="doctor_id" name="doctor_id" required>
+                  <option value="" disabled selected>Выберите врача...</option>
+                  {% for doc in doctors %}
+                  <option value="{{ doc.id }}">
+                    {{ doc.user.get_full_name }} — {{ doc.speciality }}
+                  </option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+            <div class="col-md-5">
+              <label for="date_time" class="form-label fw-semibold">Дата и время <span class="text-danger">*</span></label>
+              <div class="input-group">
+                <span class="input-group-text bg-light"><i class="fa-regular fa-clock text-muted"></i></span>
+                <input type="datetime-local" class="form-control" id="date_time" name="date_time" required>
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label for="cost" class="form-label fw-semibold">Стоимость приёма (₸)</label>
+              <div class="input-group">
+                <span class="input-group-text bg-light"><i class="fa-solid fa-money-bill text-muted"></i></span>
+                <input type="number" class="form-control" id="cost" name="cost"
+                  placeholder="0" min="0" step="100" value="0">
+              </div>
+            </div>
+            <div class="col-md-6 d-flex align-items-end pb-1">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="is_followup" name="is_followup">
+                <label class="form-check-label fw-semibold" for="is_followup">
+                  Повторный приём
+                  <span class="text-muted fw-normal small">(определяется автоматически)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <label for="notes" class="form-label fw-semibold">Примечания / жалобы</label>
+            <textarea class="form-control" id="notes" name="notes" rows="3"
+              placeholder="Жалобы пациента, симптомы, дополнительная информация..."></textarea>
+          </div>
+
+          <!-- ── Кнопки ──────────────────────────────────────────────── -->
+          <div class="d-flex gap-2 justify-content-end">
+            <a href="{% url 'medstat:appointment_list' %}" class="btn btn-outline-secondary">
+              <i class="fa-solid fa-xmark me-1"></i>Отмена
+            </a>
+            <button type="submit" class="btn btn-primary px-4">
+              <i class="fa-solid fa-floppy-disk me-2"></i>Сохранить запись
+            </button>
+          </div>
+
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
